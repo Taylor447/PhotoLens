@@ -280,7 +280,7 @@ function startCloth({model,meshes,windKmh,signal,invalidate,lowPower}){
 
 export async function mountWardrobe3D(host,{
   items=[],mannequin={},flatLay=false,pose='standing',mannequinTone='#9ba5a2',distanceCm=450,cameraHeightCm=135,
-  focalLengthMm=50,sceneLight='overcast',background='#edf3f0',turntable=false,cloth=true,windKmh=null,source=null,
+  focalLengthMm=50,sceneLight='overcast',background='#edf3f0',turntable=false,cloth=true,windKmh=null,source=null,initialYaw=0,
   onMessage=()=>{},onFallback=()=>{},externalSignal=null
 }={}){
   if(!host||!supportsWebGL())throw new Error('WebGL2 không khả dụng.');
@@ -360,7 +360,7 @@ export async function mountWardrobe3D(host,{
     const effects=await createStudioEffects(T,renderer,scene,camera,lowPower);
     cleanups.push(()=>effects.dispose());
     if(signal.aborted){effects.dispose();return dispose;}
-    let yaw=0,pitch=0,distance=clamp(Number(distanceCm)||450,140,1200), frame=0, previousTime=0, pinch=0,autoFrame=true;
+    let yaw=Number(initialYaw)||0,pitch=0,distance=clamp(Number(distanceCm)||450,140,1200), frame=0, previousTime=0, pinch=0,autoFrame=true;
     const renderSampler=createRenderSampler({startedAt:mountedAt});
     const diagnosticsTimer=setInterval(()=>{
       if(signal.aborted||document.hidden)return;
@@ -394,6 +394,8 @@ export async function mountWardrobe3D(host,{
       const baseHeight=Number(cameraHeightCm)||135;
       camera.position.set(Math.sin(yaw)*distance,baseHeight+pitch,Math.cos(yaw)*distance);
       camera.lookAt(0,aim,0);
+      // Keep the sweep behind the subject while orbiting, including rear views.
+      backdrop.mesh.rotation.y=yaw;
       if(transition){const {start,from,next}=transition,t=Math.min(1,(time-start)/250),e=t*t*(3-2*t);
         hemisphere.color.copy(from.sky).lerp(new T.Color(next.sky),e);hemisphere.groundColor.copy(from.fill).lerp(new T.Color(next.fill),e);hemisphere.intensity=from.ambient+(next.ambient-from.ambient)*e;
         keyLight.color.copy(from.key).lerp(new T.Color(next.key),e);keyLight.intensity=from.power+(next.power-from.power)*e;keyLight.position.copy(from.position).lerp(new T.Vector3(...next.position),e);

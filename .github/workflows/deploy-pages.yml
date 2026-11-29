@@ -33,6 +33,8 @@ jobs:
         run: npm ci
       - name: Run core tests
         run: npm run test:unit
+      - name: Check mannequin calibration and smoothness
+        run: npm run qa:mannequin
       - name: Build site
         run: npm run build
       - name: Configure GitHub Pages

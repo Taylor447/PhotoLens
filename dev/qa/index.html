@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhotoLens — kiểm tra Studio</title>
+<style>body{margin:0;padding:20px;background:#10191d;color:#eef4f1;font:16px system-ui}h1{font-size:22px}nav{display:flex;gap:12px;margin:12px 0}label{display:grid;gap:5px}select{padding:8px}#stage{width:640px;height:700px;max-width:100%;background:#edf3f0}canvas{width:100%;height:100%;display:block}#catalog{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;max-width:1200px}figure{margin:0;background:#e8eeea;color:#162522;padding:10px}figure img{width:150px;height:180px}#two svg{width:400px;height:520px}</style>
+<h1>Kiểm tra Studio 3D</h1><p>Trang kiểm tra chỉ dùng trong máy chủ phát triển. Bộ số đo tham chiếu được tạo sẵn.</p>
+<nav><label>Vóc dáng<select id="body"></select></label><label>Ánh sáng<select id="light"></select></label><label>Góc nhìn<select id="angle"></select></label></nav>
+<p id="status" role="status">Đang tải…</p><div id="stage"></div><div id="two"></div><div id="catalog"></div><script type="module" src="./qa.js"></script></html>

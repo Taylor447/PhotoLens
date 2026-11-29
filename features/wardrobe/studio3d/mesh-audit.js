@@ -21,7 +21,7 @@ export function auditSurface({points,indices}){
  for(let i=0;i<indices.length;i+=3){const ids=indices.slice(i,i+3),[a,b,c]=ids.map(j=>points[j]);const u=b.map((v,k)=>v-a[k]),v=c.map((v,k)=>v-a[k]);const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n);if(len<1e-8)degenerate++;
   for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3],key=Math.min(a,b)+':'+Math.max(a,b);if(!edges.has(key))edges.set(key,[]);edges.get(key).push({normal:n.map(x=>x/(len||1)),direction:a<b?1:-1});}
  }
- const folds=[];let nonManifoldEdges=0;
- for(const [key,rows] of edges){if(rows.length!==2||rows[0].direction===rows[1].direction){nonManifoldEdges++;continue;}const angle=Math.acos(Math.max(-1,Math.min(1,rows[0].normal.reduce((s,v,i)=>s+v*rows[1].normal[i],0))))*180/Math.PI;if(angle>35)folds.push({angle,point:points[Number(key.split(':')[0])]});}
- return {triangles:indices.length/3,nonManifoldEdges,degenerate,maxAngleDeg:Math.max(0,...folds.map(f=>f.angle)),folds:folds.sort((a,b)=>b.angle-a.angle)};
+ const folds=[];let nonManifoldEdges=0,maxAngleDeg=0;
+ for(const [key,rows] of edges){if(rows.length!==2||rows[0].direction===rows[1].direction){nonManifoldEdges++;continue;}const angle=Math.acos(Math.max(-1,Math.min(1,rows[0].normal.reduce((s,v,i)=>s+v*rows[1].normal[i],0))))*180/Math.PI;maxAngleDeg=Math.max(maxAngleDeg,angle);if(angle>35)folds.push({angle,point:points[Number(key.split(':')[0])]});}
+ return {triangles:indices.length/3,nonManifoldEdges,degenerate,maxAngleDeg,folds:folds.sort((a,b)=>b.angle-a.angle)};
 }

@@ -1,5 +1,7 @@
 # S2 implementation checkpoint — 2026-11-29
 
+Latest repair: see `S2_SMOOTHNESS_FIX.md`. The historical failed smoothness experiments below are superseded by conforming local refinement and post-refinement calibration; the final combined acceptance run is enforced in CI. Whole-stage S2 completion still requires the remaining anatomy and U4 gates.
+
 Base: b0c85b8 (deployed S1). The Windows-only audit commit 493a19d was unavailable in this environment; measurement tooling was restored from the recorded implementation.
 
 Implemented:

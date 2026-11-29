@@ -11,6 +11,7 @@ test('four reference bodies retain measured circumference and closed geometry at
  for(const preset of MANNEQUIN_PRESETS)for(const radial of [12,20]){
   const layout=createRigLayout(preset),mesh=buildMannequinSurface(layout,radial),audit=auditSurface(mesh);
   assert.equal(audit.nonManifoldEdges,0);assert.equal(audit.degenerate,0);assert.ok(audit.triangles<=(radial===12?20000:60000));
+  assert.ok(audit.maxAngleDeg<=35,`${preset.id}/${radial}: ${audit.maxAngleDeg} degrees`);
   for(const [key,y]of [['hips',layout.pelvis],['waist',layout.waist],['chest',layout.chest]])assert.ok(Math.abs(sliceCircumference(mesh,y)-preset[key])<=.5,`${preset.id}/${radial}/${key}`);
  }
 });
