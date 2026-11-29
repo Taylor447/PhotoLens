@@ -1,3 +1,6 @@
+import {sliceCircumference,auditSurface} from './mesh-audit.js';
+import {refineSurface,applyRefinement} from './refine-surface.js';
+import {reduceSurface} from './reduce-surface.js';
 const TAU = 2 * Math.PI;
 const SLICES = 12;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -82,7 +85,7 @@ function buildSurface(layout) {
   };
 
   const torso = shoulder - crotch;
-  const shoulderHalf = m.shoulders / 2;
+  const shoulderHalf = Math.max(m.shoulders / 2, chestRx*1.14);
   const neckBase = mix(shoulder + .8, neckTop, .43);
   const armpit = Math.max(mix(chest, shoulder, .22), shoulder - m.sleeve * .15);
   const pelvisBase = ring(crotch + torso * .075, hipRx * .9, hipRz * .87, rigid('Pelvis'));
@@ -144,9 +147,9 @@ function buildSurface(layout) {
       arm(handY, armRadius * .35, armRadius * .42, blend(fore, hand)),
       arm(handY + lowerLength * .17, armRadius * .46, armRadius * .52, rigid(fore)),
       arm(mix(handY, elbow, .66), armRadius * .68, armRadius * .73, rigid(fore)),
-      arm(elbow - lowerLength * .09, armRadius * .64, armRadius * .68, blend(upper, fore, .85)),
+      arm(elbow - lowerLength * .25, armRadius * .64, armRadius * .68, blend(upper, fore, .85)),
       arm(elbow, armRadius * .62, armRadius * .65, blend(upper, fore)),
-      arm(elbow + upperLength * .12, armRadius * .72, armRadius * .74, blend(upper, fore, .14)),
+      arm(elbow + upperLength * .30, armRadius * .72, armRadius * .74, blend(upper, fore, .14)),
       arm(elbow + upperLength * .46, armRadius * .87, armRadius * .88, rigid(upper), .4),
       arm(mix(armpit, shoulder, -.35), armRadius, armRadius * .98, blend('Spine', upper, .88), 1.4),
       socket
@@ -201,9 +204,9 @@ function getTopology(scaffold, levels) {
   return topology;
 }
 
-export function buildMannequinSurface(layout, radial) {
+function buildRawSurface(layout, radial, detail=radial>=20?2:1) {
   const scaffold = buildSurface(layout);
-  const {indices, skin, stencils} = getTopology(scaffold, radial >= 20 ? 2 : 1);
+  const {indices, skin, stencils} = getTopology(scaffold, detail);
   const points = stencils.map(stencil => {
     const point = [0,0,0];
     for (const [i, amount] of stencil) {
@@ -215,4 +218,60 @@ export function buildMannequinSurface(layout, radial) {
   // The body uses a solid material. Project UVs to keep the mesh attributes consistent.
   const uv = points.flatMap(([x, y]) => [.5 + x / layout.m.heightCm, y / layout.m.heightCm]);
   return {bone: 'Root', points, indices, uv, skin};
+}
+
+// Fit control-ring radii against measured triangle-plane intersections. This
+// compensates for subdivision shrinkage rather than reporting input dimensions.
+function fitSurface(layout, radial, refinement) {
+  const fitted={...layout};
+  let mesh;
+  for(let iteration=0;iteration<10;iteration++){
+    mesh=buildRawSurface(fitted,radial,refinement?.detail);
+    if(refinement)mesh=applyRefinement(mesh,refinement);
+    let maxError=0;
+    for(const [key,level,rx,rz] of [
+      ['hips',layout.pelvis,'hipRx','hipRz'],
+      ['waist',layout.waist,'waistRx','waistRz'],
+      ['chest',layout.chest,'chestRx','chestRz']
+    ]){
+      const measured=sliceCircumference(mesh,level);
+      if(!measured)continue;
+      maxError=Math.max(maxError,Math.abs(layout.m[key]-measured));
+      const factor=Math.max(.8,Math.min(1.2,layout.m[key]/measured));
+      fitted[rx]*=factor;fitted[rz]*=factor;
+    }
+    if(maxError<.08)break;
+  }
+  return mesh;
+}
+
+const refinedCache=new Map();
+export function mannequinRefinement(layout,radial){
+ const key=JSON.stringify([layout.m,radial]);
+ if(refinedCache.has(key))return refinedCache.get(key);
+ let raw=fitSurface(layout,radial);
+ let refinement=refineSurface(raw);refinement.detail=radial>=20?2:1;
+ let mesh=fitSurface(layout,radial,refinement);
+ const a=auditSurface(mesh);
+ if(a.maxAngleDeg>35||minimumFaceArea(mesh)<.0002){
+   raw=fitSurface(layout,20);
+   refinement=refineSurface(raw);refinement.detail=2;
+   mesh=fitSurface(layout,radial,refinement);
+ }
+ if(radial<20&&mesh.indices.length/3>20000){
+   refinement=reduceSurface(mesh,refinement);
+   mesh=fitSurface(layout,radial,refinement);
+ }
+ const entry={refinement,mesh};
+ if(refinedCache.size>=16)refinedCache.delete(refinedCache.keys().next().value);
+ refinedCache.set(key,entry);return entry;
+}
+export function buildMannequinSurface(layout,radial,refinement){
+ return refinement?fitSurface(layout,radial,refinement):mannequinRefinement(layout,radial).mesh;
+}
+
+function minimumFaceArea({points,indices}){
+ let min=Infinity;
+ for(let i=0;i<indices.length;i+=3){const[a,b,c]=indices.slice(i,i+3).map(j=>points[j]),u=b.map((v,k)=>v-a[k]),v=c.map((v,k)=>v-a[k]);min=Math.min(min,Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2);}
+ return min;
 }

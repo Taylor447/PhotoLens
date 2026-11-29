@@ -1,5 +1,5 @@
 import {MANNEQUIN_DEFAULTS_CM, normalizeMannequin, createMannequinLandmarks} from '../../../core/wardrobe-engine.js';
-import {buildMannequinSurface} from './mannequin-surface.js';
+import {buildMannequinSurface,mannequinRefinement} from './mannequin-surface.js';
 import {drapeTriangles, fitDrapeToPose, lowerBodyInPelvisSpace, skirtRadiusAtHeight} from './skirt-drape.js';
 import {catalogVariant, garmentCut} from './garment-cuts.js';
 import {cutCoverage, tailoredMesh, tailoringSurface} from './tailored-mesh.js';
@@ -52,7 +52,7 @@ export function createRigLayout(value, pose = 'standing', armClearance = 0) {
   bone('Head','Neck',[0,neckTop,0]);
   const sideData=[];
   for (const [sign, suffix] of [[-1,'L'],[1,'R']]){
-    const armX=sign*m.shoulders/2, legX=sign*hipRx*.48;
+    const armX=sign*Math.max(m.shoulders/2,chestRx*1.14), legX=sign*hipRx*.48;
     const upperLength=m.sleeve*.53, lowerLength=m.sleeve-upperLength;
     const handY=wrist;
     bone('UpperArm_'+suffix,'Spine',[armX,shoulder,0],pose==='sitting'?-.33:pose==='step'?sign*.3:0,sign*(.2+armClearance));
@@ -456,7 +456,8 @@ export function buildStudioGeometry(value, items=[], {pose='standing',radial=20,
 
 export function buildBodyMorphs(value, radial=20){
   const actual=normalizeMannequin(value), dimensions={...MANNEQUIN_DEFAULTS_CM};
-  const geometry=()=>[buildMannequinSurface(createRigLayout(dimensions),radial)];
+    const {refinement}=mannequinRefinement(createRigLayout(actual),radial);
+    const geometry=()=>[buildMannequinSurface(createRigLayout(dimensions),radial,refinement)];
   const base=geometry(),targets=[];
   let previous=base;
   for(const [key,name] of Object.entries(MORPH_NAMES)){
