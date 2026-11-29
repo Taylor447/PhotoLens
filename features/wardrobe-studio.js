@@ -394,7 +394,7 @@ export function mountWardrobeStudio(host){
   if(e.target.matches('[data-ws-height]')){height=Number(e.target.value)||170;if(saveMeasures)try{localStorage.setItem('photolens_wardrobe_measurements_v1',JSON.stringify({...measures,heightCm:height}));}catch{}redraw();return;}if(e.target.matches('[data-ws-preset]')){const p=MANNEQUIN_PRESETS.find(x=>x.id===e.target.value);if(p){height=p.heightCm;measures={shoulders:p.shoulders,chest:p.chest,waist:p.waist,hips:p.hips,sleeve:p.sleeve,inseam:p.inseam,neck:p.neck};if(saveMeasures)try{localStorage.setItem('photolens_wardrobe_measurements_v1',JSON.stringify({...measures,heightCm:height}));}catch{}message='Đã chọn preset tham chiếu. Có thể chỉnh từng số đo.';redraw();return;}}
   if(e.target.matches('[data-ws-body-range]')){redraw();return;}
   if(e.target.matches('[data-ws-angle-camera]')){useAngleCamera=e.target.checked;redraw();return;}
-  if(e.target.matches('[data-ws-light]')){sceneLight=e.target.value;redraw();return;}
+  if(e.target.matches('[data-ws-light]')){sceneLight=e.target.value;const host=app.querySelector('[data-ws-three]');if(host)host.dispatchEvent(new CustomEvent('wardrobe:light',{detail:sceneLight}));else redraw();return;}
   if(e.target.matches('[data-ws-cloth]')){cloth=e.target.checked;redraw();return;}
   if(e.target.matches('[data-ws-focal]')){focalLength=Number(e.target.value)||50;redraw();return;}
   if(e.target.matches('[data-ws-distance]')){cameraDistance=Number(e.target.value)||450;redraw();return;}

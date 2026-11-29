@@ -1,3 +1,4 @@
+import {sliceCircumference} from './mesh-audit.js';
 const TAU = 2 * Math.PI;
 const SLICES = 12;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -201,7 +202,7 @@ function getTopology(scaffold, levels) {
   return topology;
 }
 
-export function buildMannequinSurface(layout, radial) {
+function buildRawSurface(layout, radial) {
   const scaffold = buildSurface(layout);
   const {indices, skin, stencils} = getTopology(scaffold, radial >= 20 ? 2 : 1);
   const points = stencils.map(stencil => {
@@ -215,4 +216,28 @@ export function buildMannequinSurface(layout, radial) {
   // The body uses a solid material. Project UVs to keep the mesh attributes consistent.
   const uv = points.flatMap(([x, y]) => [.5 + x / layout.m.heightCm, y / layout.m.heightCm]);
   return {bone: 'Root', points, indices, uv, skin};
+}
+
+// Fit control-ring radii against measured triangle-plane intersections. This
+// compensates for subdivision shrinkage rather than reporting input dimensions.
+export function buildMannequinSurface(layout, radial) {
+  const fitted={...layout};
+  let mesh;
+  for(let iteration=0;iteration<10;iteration++){
+    mesh=buildRawSurface(fitted,radial);
+    let maxError=0;
+    for(const [key,level,rx,rz] of [
+      ['hips',layout.pelvis,'hipRx','hipRz'],
+      ['waist',layout.waist,'waistRx','waistRz'],
+      ['chest',layout.chest,'chestRx','chestRz']
+    ]){
+      const measured=sliceCircumference(mesh,level);
+      if(!measured)continue;
+      maxError=Math.max(maxError,Math.abs(layout.m[key]-measured));
+      const factor=Math.max(.8,Math.min(1.2,layout.m[key]/measured));
+      fitted[rx]*=factor;fitted[rz]*=factor;
+    }
+    if(maxError<.08)break;
+  }
+  return mesh;
 }

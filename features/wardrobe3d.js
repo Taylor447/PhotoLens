@@ -1,3 +1,5 @@
+import {createStudioEffects} from './wardrobe/studio3d/studio-effects.js';
+import {createCyclorama,createContactShadow} from './wardrobe/studio3d/studio-scene.js';
 import {bodyRayExits, buildBodyMorphs, buildStudioGeometry, findLayerCrossings, mannequinAimHeight, poseSurfacePoint, BODY_CLIP_LIMIT, MAX_PROCEDURAL_ITEMS, MAX_SCENE_TRIANGLES} from './wardrobe/studio3d/geometry.js';
 import {inspectGarmentGlb} from './wardrobe/studio3d/glb.js';
 import {createMaterialFactory} from './wardrobe/studio3d/materials.js';
@@ -5,6 +7,7 @@ import {createRenderSampler} from './wardrobe/studio3d/performance.js';
 import {findFirstSurfaceConflict,prepareSurface} from './wardrobe/studio3d/surface-crossings.js';
 
 export const WARDROBE_LIGHTING={
+  studio_neutral:{label:'Studio trung tính',sky:'#ffffff',fill:'#b9c4c2',key:'#ffffff',power:2.1,ambient:1.4,position:[-280,440,340]},
   golden:{label:'Giờ vàng',sky:'#ffd397',fill:'#89766d',key:'#ffab65',power:2.8,ambient:1.25,position:[-380,245,300]},
   blue:{label:'Giờ xanh',sky:'#a2bfff',fill:'#4c507b',key:'#b9d9ff',power:1.45,ambient:1.15,position:[-280,320,350]},
   overcast:{label:'Trời âm u',sky:'#eef3f6',fill:'#8faaa3',key:'#f4f7ff',power:1.6,ambient:2.15,position:[-240,520,330]},
@@ -301,7 +304,8 @@ export async function mountWardrobe3D(host,{
     const camera=new T.PerspectiveCamera(35,1,.5,3000);
     const renderer=new T.WebGLRenderer({antialias:!lowPower,powerPreference:lowPower?'low-power':'default',alpha:false});
     renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,lowPower?1:1.5));
-    renderer.shadowMap.enabled=!lowPower;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=T.PCFSoftShadowMap;
     renderer.toneMapping=T.ACESFilmicToneMapping;
     const canvas=renderer.domElement;
     canvas.tabIndex=0;canvas.setAttribute('role','img');
@@ -315,17 +319,23 @@ export async function mountWardrobe3D(host,{
     cleanups.push(()=>{disposeNode(scene,true);materials.dispose();});
 
     const lighting=WARDROBE_LIGHTING[sceneLight]||WARDROBE_LIGHTING.overcast;
-    scene.add(new T.HemisphereLight(lighting.sky,lighting.fill,lighting.ambient));
+    const hemisphere=new T.HemisphereLight(lighting.sky,lighting.fill,lighting.ambient);scene.add(hemisphere);
     const keyLight=new T.DirectionalLight(lighting.key,lighting.power);
-    keyLight.position.set(...lighting.position);keyLight.castShadow=!lowPower;
+    keyLight.position.set(...lighting.position);keyLight.castShadow=true;
     keyLight.shadow.mapSize.set(1024,1024);
     keyLight.shadow.camera.left=-170;keyLight.shadow.camera.right=170;
     keyLight.shadow.camera.top=185;keyLight.shadow.camera.bottom=-155;
     keyLight.shadow.camera.far=1300;keyLight.shadow.normalBias=.36;
     if(!flatLay){keyLight.target.position.y=55;scene.add(keyLight.target);}
     scene.add(keyLight);
-    const floor=new T.Mesh(new T.PlaneGeometry(700,700),materials.material({color:'#dce7e2'},false));
-    floor.rotation.x=-Math.PI/2;floor.position.y=-2;floor.receiveShadow=true;scene.add(floor);
+    const backdrop=createCyclorama(T,background);scene.add(backdrop.mesh);cleanups.push(()=>backdrop.dispose());
+    const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
+    if(signal.aborted)return dispose;
+    const room=new RoomEnvironment();const pmrem=new T.PMREMGenerator(renderer);
+    const environment=pmrem.fromScene(room,.04);scene.environment=environment.texture;scene.environmentIntensity=.3;
+    room.dispose();pmrem.dispose();cleanups.push(()=>environment.dispose());
+    if(!flatLay){const contact=createContactShadow(T,model);scene.add(contact.group);cleanups.push(()=>contact.dispose());}
+
 
     const root=new T.Group();scene.add(root);
     const clothMeshes=[];
@@ -334,6 +344,7 @@ export async function mountWardrobe3D(host,{
     else{
       rig=buildRig(T,root,model.layout);
       const morphs=buildBodyMorphs(mannequin,model.radial),bodyMaterial=materials.material({color:mannequinTone},false);
+      bodyMaterial.roughness=.6;bodyMaterial.dithering=true;
       morphs.base.forEach((part,index)=>skinnedPart(T,root,rig,part,bodyMaterial,morphs.targets.map(target=>({name:target.name,points:target.parts[index]}))));
       for(const garment of model.garments){
         const material=materials.material(garment.item);
@@ -346,6 +357,9 @@ export async function mountWardrobe3D(host,{
       rig.pose();
     }
 
+    const effects=await createStudioEffects(T,renderer,scene,camera,lowPower);
+    cleanups.push(()=>effects.dispose());
+    if(signal.aborted){effects.dispose();return dispose;}
     let yaw=0,pitch=0,distance=clamp(Number(distanceCm)||450,140,1200), frame=0, previousTime=0, pinch=0,autoFrame=true;
     const renderSampler=createRenderSampler({startedAt:mountedAt});
     const diagnosticsTimer=setInterval(()=>{
@@ -367,6 +381,11 @@ export async function mountWardrobe3D(host,{
     const bounds=new T.Box3().setFromObject(root),size=bounds.getSize(new T.Vector3());
     const fit=()=>framedCameraDistance({heightCm:Math.max(flatLay?120:model.layout.m.heightCm,size.y),widthCm:Math.max(flatLay?120:100,size.x),focalLengthMm,aspect:camera.aspect,cameraHeightCm,aimCm:aim});
     const frameSubject=()=>{autoFrame=true;yaw=0;pitch=0;distance=Math.max(clamp(Number(distanceCm)||450,140,1200),fit());invalidate();};
+    let transition=null;
+    host.addEventListener('wardrobe:light',event=>{
+      const next=WARDROBE_LIGHTING[event.detail];if(!next)return;
+      transition={start:performance.now(),from:{sky:hemisphere.color.clone(),fill:hemisphere.groundColor.clone(),key:keyLight.color.clone(),power:keyLight.intensity,ambient:hemisphere.intensity,position:keyLight.position.clone()},next};invalidate();
+    },{signal});
     function draw(time){
       frame=0;
       if(signal.aborted||document.hidden)return;
@@ -375,14 +394,19 @@ export async function mountWardrobe3D(host,{
       const baseHeight=Number(cameraHeightCm)||135;
       camera.position.set(Math.sin(yaw)*distance,baseHeight+pitch,Math.cos(yaw)*distance);
       camera.lookAt(0,aim,0);
-      renderer.render(scene,camera);
+      if(transition){const {start,from,next}=transition,t=Math.min(1,(time-start)/250),e=t*t*(3-2*t);
+        hemisphere.color.copy(from.sky).lerp(new T.Color(next.sky),e);hemisphere.groundColor.copy(from.fill).lerp(new T.Color(next.fill),e);hemisphere.intensity=from.ambient+(next.ambient-from.ambient)*e;
+        keyLight.color.copy(from.key).lerp(new T.Color(next.key),e);keyLight.intensity=from.power+(next.power-from.power)*e;keyLight.position.copy(from.position).lerp(new T.Vector3(...next.position),e);
+        if(t===1)transition=null;else invalidate();
+      }
+      effects.render();
       renderSampler.recordFrame(time);
       if(turntable&&!reduceMotion)invalidate();
     }
     function invalidate(){if(!frame&&!signal.aborted)frame=requestAnimationFrame(draw);}
     function resize(){
       const width=Math.max(1,host.clientWidth),height=Math.max(1,host.clientHeight);
-      renderer.setSize(width,height,false);
+      renderer.setSize(width,height,false);effects.resize(width,height);
       camera.aspect=width/height;camera.fov=lensVerticalFov(focalLengthMm,camera.aspect);camera.updateProjectionMatrix();
       if(autoFrame)distance=Math.max(clamp(Number(distanceCm)||450,140,1200),fit());
       invalidate();
