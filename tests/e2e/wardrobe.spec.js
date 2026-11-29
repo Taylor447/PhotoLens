@@ -31,6 +31,17 @@ async function stableScreenshot(locator){
  return previous;
 }
 
+test('Studio 3D paints the mannequin and floor, not only the canvas background',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await openStudio(page,'studio3d');
+ const canvas=page.locator('[data-ws-three] canvas');
+ await expect(canvas).toBeVisible();
+ const png=await canvas.screenshot({animations:'disabled'});
+ // A single-color canvas compresses dramatically; this catches the missing
+ // scene color pass that once produced a blank stage despite successful mount.
+ expect(png.length).toBeGreaterThan(15_000);
+});
+
 for(const [device,width,height] of [['desktop',1440,900],['mobile',412,915]]){
  test('Studio layout keeps the canvas near the top on '+device,async({page},testInfo)=>{
   await page.setViewportSize({width,height});
