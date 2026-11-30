@@ -2,9 +2,10 @@ name = "photolens-ai-proxy"
 main = "src/index.js"
 compatibility_date = "2026-11-21"
 
-# Đặt Worker gần dịch vụ upstream; Google có thể vẫn từ chối một số IP egress.
+# Gemini API: đặt Worker gần vùng GCP để tránh egress Cloudflare bị Gemini chặn.
+# Nếu vị trí IP vẫn không được hỗ trợ, cần chuyển backend khỏi Workers.
 [placement]
-mode = "smart"
+region = "gcp:us-central1"
 
 [vars]
 GEMINI_MODEL = "gemini-3.5-flash-lite"
