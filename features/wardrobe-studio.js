@@ -142,6 +142,7 @@ function cameraControls(){
   +'<label>Ánh sáng<select data-ws-light>'+Object.entries(WARDROBE_LIGHTING).map(([id,preset])=>'<option value="'+id+'" '+(id===sceneLight?'selected':'')+'>'+esc(preset.label)+'</option>').join('')+'</select></label>'
   +'<label class="ws-inline-check"><input type="checkbox" data-ws-cloth '+(cloth?'checked':'')+'> Chuyển động vải nhẹ</label>';
 }
+const wardrobeUploadPanel='<aside class="ws-side ws-upload-panel"><h3>Thử quần áo của bạn</h3><p class="planner-muted">Tải ảnh quần áo bạn muốn thử lên ma-nơ-canh. Tệp được giữ trên thiết bị.</p><form data-ws-form="external-upload" class="ws-form"><label>Tệp quần áo (PNG, JPG, WebP, SVG, GLB)<input data-ws-asset-input type="file" name="asset" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.glb" required></label><label>Tên hiển thị<input name="name" maxlength="100" placeholder="Áo khoác đen"></label><button class="planner-primary" type="submit">Gắn vào ma-nơ-canh</button><p class="planner-muted">Sau khi gắn, bạn có thể chỉnh lớp và xem ở 2D/3D.</p></form></aside>';
 function studioView(is3d){
  const look=chosen(),mannequin=effectiveMannequin(),rules=scoreLook(look,ruleContext()),fit=look.map(fitReadout).join('');
 
@@ -178,7 +179,7 @@ function renderHost(app){
  const which=app.dataset.wsSection||section;section=which;content.innerHTML=which==='catalog'?catalogView():which==='lookbook'?lookbookView():studioView(which==='studio3d');if(which==='catalog')enhanceBuilderForm(content);
   const mobileCloset=content.querySelector('.ws-mobile-closet');
   if(mobileCloset&&globalThis.matchMedia?.('(max-width:760px)').matches){mobileCloset.open=mobileClosetOpen;mobileCloset.addEventListener('toggle',()=>{mobileClosetOpen=mobileCloset.open;});}
-  void hydrateLocalPreviews(content);
+  void hydrateLocalPreviews(content);\n if(which==='studio2d'||which==='studio3d'){content.querySelector('.ws-closet-panel')?.remove();content.querySelector('.ws-layout-studio')?.insertAdjacentHTML('afterbegin',wardrobeUploadPanel);}
  const note=app.querySelector('[data-ws-message]');if(note)note.textContent=message;
  if(which==='studio3d'){
   const stage=content.querySelector('[data-ws-three]'),controller=new AbortController();
@@ -413,7 +414,7 @@ export function mountWardrobeStudio(host){
  app.addEventListener('submit',async e=>{
   const form=e.target.closest('[data-ws-form]');if(!form)return;e.preventDefault();const fd=new FormData(form),v=Object.fromEntries(fd);
   if(form.dataset.wsForm==='builder'){const draft=builderItem(form);if(!draft)return;const saved=repo.saveItem({...draft,id:undefined});if(saved){wear(saved,false);message='Đã tạo biến thể đồ họa tham số.';}redraw();return;}
-  if(form.dataset.wsForm!=='item')return;
+  if(form.dataset.wsForm==='external-upload'){const file=form.querySelector('[name=asset]')?.files?.[0];if(!file){message='Hãy chọn tệp quần áo trước.';redraw();return;}const kind=classifyWardrobeAsset(file.name,file.type,file.size);if(!['image','svg','glb'].includes(kind)){message='Chỉ nhận PNG, JPG, WebP, SVG hoặc GLB.';redraw();return;}try{const assetId=await repo.saveAsset(file,{name:file.name});const name=String(fd.get('name')||file.name.replace(/\.[^.]+$/,'')).slice(0,100);const saved=repo.saveItem({name:name||'Trang phục tải lên',category:'tops',color:'#647d69',colorFamily:family('#647d69'),patternId:'solid',styleTags:[],collections:[],measurementsCm:{},sizeTable:[],notes:'Tệp do người dùng tải trên thiết bị.',imageAssetId:kind==='glb'?null:assetId,vectorAssetId:kind==='glb'?assetId:null});if(saved){wear(saved,false);message='Đã gắn quần áo vào ma-nơ-canh.';}else message='Không lưu được tệp quần áo.';}catch(err){message=String(err?.message||'Không lưu được tệp.');}redraw();return;}\n  if(form.dataset.wsForm!=='item')return;
   const measuresCm={};for(const k of MEASURE_KEYS){const n=Number(fd.get('m_'+k));if(n>0&&n<=300)measuresCm[k]=n;}
   const existing=items().find(x=>x.id===v.id),input=form.querySelector('[name=asset]');
   let sizeTable;try{sizeTable=parseSizeRows(v.sizeRows,v.sizeSource);}catch(error){message=error.message;app.querySelector('[data-ws-message]').textContent=message;return;}
